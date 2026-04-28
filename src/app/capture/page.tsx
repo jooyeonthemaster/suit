@@ -22,6 +22,11 @@ export default function CapturePage() {
   const [activeKey, setActiveKey] = useState<ShotKey>('front');
   const [streaming, setStreaming] = useState(false);
   const [videoReady, setVideoReady] = useState(false);
+  const [captureFeedback, setCaptureFeedback] = useState<{
+    key: ShotKey;
+    dataUrl: string;
+    stamp: number;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -103,6 +108,7 @@ export default function CapturePage() {
     if (!ctx) return;
     ctx.drawImage(v, 0, 0);
     const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+    showCaptureFeedback(activeKey, dataUrl);
     setShot({
       key: activeKey,
       dataUrl,
@@ -119,6 +125,7 @@ export default function CapturePage() {
       const dataUrl = reader.result as string;
       const img = new Image();
       img.onload = () => {
+        showCaptureFeedback(activeKey, dataUrl);
         setShot({
           key: activeKey,
           dataUrl,
@@ -131,6 +138,14 @@ export default function CapturePage() {
       img.src = dataUrl;
     };
     reader.readAsDataURL(file);
+  }
+
+  function showCaptureFeedback(key: ShotKey, dataUrl: string) {
+    const stamp = Date.now();
+    setCaptureFeedback({ key, dataUrl, stamp });
+    window.setTimeout(() => {
+      setCaptureFeedback((current) => (current?.stamp === stamp ? null : current));
+    }, 1200);
   }
 
   function advance() {
@@ -189,6 +204,22 @@ export default function CapturePage() {
               </div>
             ) : null}
             <SilhouetteGuide shotKey={activeKey} />
+            {captureFeedback && (
+              <>
+                <div key={`flash-${captureFeedback.stamp}`} className="capture-flash" />
+                <div key={`confirm-${captureFeedback.stamp}`} className="capture-confirm">
+                  <div className="capture-confirm-thumb">
+                    <img src={captureFeedback.dataUrl} alt={`${captureFeedback.key} captured`} />
+                  </div>
+                  <div>
+                    <div className="capture-confirm-kicker">FRAME SAVED</div>
+                    <div className="capture-confirm-title">
+                      {captureFeedback.key.toUpperCase()} CAPTURED
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="absolute bottom-8 left-1/2 -translate-x-1/2 flex items-center gap-3 z-10">
@@ -222,7 +253,7 @@ export default function CapturePage() {
                 <button
                   onClick={snapFromVideo}
                   disabled={!videoReady}
-                  className="btn-solid"
+                  className="btn-solid capture-button"
                   style={{ background: '#fff', color: '#000', borderColor: '#fff' }}
                 >
                   {videoReady ? 'CAPTURE' : 'LOADING'}

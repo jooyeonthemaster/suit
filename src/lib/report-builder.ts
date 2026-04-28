@@ -217,20 +217,34 @@ export function buildPrompt(profile: ClientProfile): string {
   const silMeta = SILHOUETTE_LABEL[silhouette];
   const occasion = profile.occasion ?? 'daily-formal';
   const occMeta = OCCASION_LABEL[occasion];
+  const clientName = profile.name || 'CLIENT';
+  const heightWeight = `${profile.heightCm ?? 175} cm / ${profile.weightKg ?? 70} kg`;
 
   return [
-    `Editorial bespoke tailoring lookbook portrait of THE EXACT SAME PERSON shown in the reference photo.`,
-    `Preserve the subject's face, identity, skin tone, and hair exactly. Do not alter facial features.`,
-    `Dress the subject in a custom-tailored two-piece suit:`,
-    `- Fabric: ${fabricMeta.en} (${fabricMeta.ko}), refined matte finish, subtle natural drape.`,
-    `- Color: ${colorMeta.en} ${colorMeta.hex}, photographed under neutral 5500K studio light.`,
-    `- Lapel: ${lapelMeta.en}, tailored to anatomical shoulder slope.`,
-    `- Silhouette: ${silMeta.en}, half-canvas hand-pad chest, natural shoulder, soft suppression at the waist.`,
-    `- Pairing: crisp white spread-collar dress shirt, slim silk tie tonal to the suit, minimal pocket square.`,
-    `- Trousers: mid-rise, no-pleat, gentle taper, finished with a 1.5cm cuff.`,
-    `Setting: ${occMeta.en}. Atmosphere is restrained Korean editorial — quiet luxury, North-window soft light, off-white backdrop with a 5% warm vignette.`,
-    `Composition: 3/4 length portrait, slight 8° body rotation, subject's posture upright and grounded, hands relaxed, gaze off-camera.`,
-    `Render at editorial photography quality with film-like grain, accurate fabric texture, hand-stitched lapel roll visible, no plastic skin.`,
-    `Strictly no text, no logos, no watermarks, no graphic elements in the frame.`
+    `Create ONE finished 16:9 landscape professional tailoring report image, not a simple portrait.`,
+    `The entire report must be contained inside the image canvas: embedded typography, Korean and English headings, tables, captions, dividers, icons, item labels, and all visuals.`,
+    `Design reference: premium monochrome product brochure plus technical bespoke tailoring report. Use clean off-white paper, thin black divider lines, deep navy accents, elegant serif headlines, precise grid layout, and editorial whitespace.`,
+    ``,
+    `Main title text inside the image: "맞춤형 정장 테일러링 종합 보고서" and smaller subtitle "Bespoke Suit Tailoring Analysis Report".`,
+    `Client label inside the image: "${clientName}" · ${heightWeight} · ${occMeta.en}.`,
+    `Recommended suit direction inside the image: ${colorMeta.en} ${colorMeta.hex}, ${fabricMeta.en}, ${lapelMeta.en}, ${silMeta.en}.`,
+    ``,
+    `Use the reference photo(s) only as identity and body reference. Preserve the exact same person, face, skin tone, hair, and body proportions.`,
+    `Show the same person multiple times in the report image:`,
+    `1. hero full-body look in a custom ${colorMeta.en} suit,`,
+    `2. alternate business styling with shirt and tie,`,
+    `3. refined formal/evening styling variation,`,
+    `4. small front/side/back body-analysis reference panels with subtle measurement guide lines.`,
+    ``,
+    `Include rich report sections in the single image:`,
+    `- Body analysis panel with a simplified human measurement diagram and a compact measurement table.`,
+    `- Fabric and color mood panel with macro detail shots: wool weave, lapel roll, button, stitching, lining, trouser cuff.`,
+    `- Look item asset grid: jacket, trousers, white shirt, silk tie, pocket square, oxford shoes, leather belt, buttons, fabric swatches.`,
+    `- Styling proposal panel with concise Korean labels such as "추천 실루엣", "권장 원단", "추천 컬러", "핏 분석", "디테일 사양".`,
+    `- Bottom recommendation band and small premium tailoring seal.`,
+    ``,
+    `The generated image should feel like a high-end consulting report ready to show a customer on a tablet: dense but organized, luxurious, precise, credible, and highly finished.`,
+    `All typography should be drawn into the image itself. Use short, readable labels. Avoid gibberish, random letters, misspelled brand names, watermarks, UI chrome, browser frame, or separate floating text outside the report.`,
+    `Photorealistic editorial fabric texture, natural human skin, accurate tailoring proportions, no plastic skin, no cartoon style.`
   ].join('\n');
 }
