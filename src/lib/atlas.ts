@@ -121,11 +121,24 @@ async function pollResult(pollUrl: string, opts: { timeoutMs: number; intervalMs
       headers: authHeaders(),
       cache: 'no-store'
     });
+    const text = await res.text();
     if (!res.ok) {
-      const text = await res.text();
+      const failedEnv = parseAtlasResult(text);
+      if (failedEnv && (failedEnv.data?.status ?? '').toLowerCase() === 'failed') {
+        const reason = failedEnv.data.error || failedEnv.message || 'unknown reason';
+        throw new Error(`Atlas generation failed (code ${failedEnv.code}): ${reason}`);
+      }
+      if (res.status === 429 || res.status >= 500) {
+        console.warn(`[atlas] result poll returned ${res.status}; continuing to poll`);
+        await new Promise((r) => setTimeout(r, opts.intervalMs));
+        continue;
+      }
       throw new Error(`Atlas result poll failed (${res.status}): ${text}`);
     }
-    const env = (await res.json()) as AtlasResultEnvelope;
+    const env = parseAtlasResult(text);
+    if (!env) {
+      throw new Error(`Atlas result poll returned invalid JSON: ${text}`);
+    }
     const data = env.data;
     const status = (data?.status ?? '').toLowerCase();
 
@@ -139,6 +152,14 @@ async function pollResult(pollUrl: string, opts: { timeoutMs: number; intervalMs
     await new Promise((r) => setTimeout(r, opts.intervalMs));
   }
   throw new Error(`Atlas generation timed out after ${opts.timeoutMs}ms`);
+}
+
+function parseAtlasResult(text: string): AtlasResultEnvelope | null {
+  try {
+    return JSON.parse(text) as AtlasResultEnvelope;
+  } catch {
+    return null;
+  }
 }
 
 export async function generateImage(req: GenerateImageRequest): Promise<{
