@@ -32,7 +32,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       predictionId: result.predictionId,
-      outputs: result.outputs
+      outputs: result.outputs.map(toDisplayImageUrl),
+      rawOutputs: result.outputs
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'unknown error';
@@ -40,4 +41,21 @@ export async function POST(req: NextRequest) {
     console.error('[/api/generate-image] error:', message);
     return NextResponse.json({ ok: false, error: message }, { status });
   }
+}
+
+function toDisplayImageUrl(output: string) {
+  if (output.startsWith('data:')) {
+    return output;
+  }
+
+  try {
+    const url = new URL(output);
+    if (url.hostname === 'atlas-img.oss-us-west-1.aliyuncs.com' || url.hostname.endsWith('.atlascloud.ai')) {
+      return `/api/image-proxy?url=${encodeURIComponent(url.toString())}`;
+    }
+  } catch {
+    return output;
+  }
+
+  return output;
 }

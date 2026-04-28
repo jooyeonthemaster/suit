@@ -35,6 +35,7 @@ export default function ReportPage() {
   }
 
   const generatedAt = new Date(report.generatedAt).toLocaleString('ko-KR');
+  const reportImageUrl = toDisplayImageUrl(report.generatedImageUrl ?? report.generatedImageBase64);
 
   return (
     <div className="step-frame report-viewer">
@@ -53,8 +54,11 @@ export default function ReportPage() {
           </div>
 
           <div className="report-viewer-actions">
-            {report.generatedImageUrl && (
-              <button className="btn-outline" onClick={() => window.open(report.generatedImageUrl!, '_blank')}>
+            {reportImageUrl && (
+              <button
+                className="btn-outline"
+                onClick={() => window.open(reportImageUrl, '_blank', 'noopener,noreferrer')}
+              >
                 OPEN IMAGE
               </button>
             )}
@@ -74,11 +78,12 @@ export default function ReportPage() {
         </section>
 
         <section className="report-image-stage">
-          {report.generatedImageUrl ? (
+          {reportImageUrl ? (
             <img
-              src={report.generatedImageUrl}
+              src={reportImageUrl}
               alt="Generated 16:9 bespoke tailoring report"
               className="report-image-output"
+              referrerPolicy="no-referrer"
             />
           ) : (
             <div className="report-image-empty">
@@ -98,4 +103,21 @@ export default function ReportPage() {
       </main>
     </div>
   );
+}
+
+function toDisplayImageUrl(src: string | null) {
+  if (!src || src.startsWith('data:')) {
+    return src;
+  }
+
+  try {
+    const url = new URL(src);
+    if (url.hostname === 'atlas-img.oss-us-west-1.aliyuncs.com' || url.hostname.endsWith('.atlascloud.ai')) {
+      return `/api/image-proxy?url=${encodeURIComponent(url.toString())}`;
+    }
+  } catch {
+    return src;
+  }
+
+  return src;
 }
