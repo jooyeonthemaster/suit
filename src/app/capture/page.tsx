@@ -21,6 +21,7 @@ export default function CapturePage() {
 
   const [activeKey, setActiveKey] = useState<ShotKey>('front');
   const [streaming, setStreaming] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -33,6 +34,11 @@ export default function CapturePage() {
   }, []);
 
   function stopStream() {
+    setVideoReady(false);
+    if (videoRef.current) {
+      videoRef.current.pause();
+      videoRef.current.srcObject = null;
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
@@ -42,18 +48,41 @@ export default function CapturePage() {
 
   async function startCamera() {
     setError(null);
+    setVideoReady(false);
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError('이 브라우저에서는 카메라를 직접 열 수 없습니다. 파일 업로드를 사용하세요.');
+      return;
+    }
+
+    stopStream();
+
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
-        audio: false
-      });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+          audio: false
+        });
+      } catch (primaryError) {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        console.warn('[capture] environment camera unavailable, fell back to default camera:', primaryError);
       }
+
+      const video = videoRef.current;
+      if (!video) {
+        throw new Error('Camera preview is not ready yet.');
+      }
+
+      streamRef.current = stream;
+      video.srcObject = stream;
       setStreaming(true);
+      await video.play();
+      if (video.videoWidth > 0 && video.videoHeight > 0) {
+        setVideoReady(true);
+      }
     } catch (e) {
+      stopStream();
       const msg = e instanceof Error ? e.message : '카메라에 접근할 수 없습니다.';
       setError(msg + ' — 파일 업로드를 사용하세요.');
     }
@@ -62,6 +91,11 @@ export default function CapturePage() {
   function snapFromVideo() {
     if (!videoRef.current) return;
     const v = videoRef.current;
+    if (!streaming || !videoReady || v.videoWidth === 0 || v.videoHeight === 0) {
+      setError('카메라 영상이 아직 준비되지 않았습니다. 화면이 보이면 다시 촬영해 주세요.');
+      return;
+    }
+
     const canvas = document.createElement('canvas');
     canvas.width = v.videoWidth;
     canvas.height = v.videoHeight;
@@ -122,27 +156,38 @@ export default function CapturePage() {
           </div>
 
           <div className="absolute inset-0 flex items-center justify-center">
-            {streaming ? (
-              <video
-                ref={videoRef}
-                playsInline
-                muted
-                className="w-full h-full object-cover"
-              />
-            ) : shots[activeKey] ? (
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              onLoadedMetadata={() => setVideoReady(true)}
+              onCanPlay={() => setVideoReady(true)}
+              className={`absolute inset-0 w-full h-full object-cover transition-opacity ${
+                streaming ? 'opacity-100' : 'opacity-0 pointer-events-none'
+              }`}
+            />
+            {!streaming && shots[activeKey] ? (
               <img
                 src={shots[activeKey]?.dataUrl}
                 alt={active.en}
                 className="w-full h-full object-cover"
               />
-            ) : (
+            ) : !streaming ? (
               <div className="text-center text-paper-warm fade-up">
                 <div className="display-serif text-2xl italic mb-3 font-light">Awaiting capture</div>
                 <p className="text-sm opacity-70 ko-tracking-tight">
                   카메라를 시작하거나 파일을 업로드해 주세요.
                 </p>
               </div>
-            )}
+            ) : !videoReady ? (
+              <div className="relative z-10 text-center text-paper-warm fade-up">
+                <div className="display-serif text-2xl italic mb-3 font-light">Opening camera</div>
+                <p className="text-sm opacity-70 ko-tracking-tight">
+                  카메라 영상을 불러오는 중입니다.
+                </p>
+              </div>
+            ) : null}
             <SilhouetteGuide shotKey={activeKey} />
           </div>
 
@@ -156,6 +201,7 @@ export default function CapturePage() {
                   ref={fileInputRef}
                   type="file"
                   accept="image/*"
+                  capture="environment"
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
@@ -173,8 +219,13 @@ export default function CapturePage() {
               </>
             ) : (
               <>
-                <button onClick={snapFromVideo} className="btn-solid" style={{ background: '#fff', color: '#000', borderColor: '#fff' }}>
-                  CAPTURE
+                <button
+                  onClick={snapFromVideo}
+                  disabled={!videoReady}
+                  className="btn-solid"
+                  style={{ background: '#fff', color: '#000', borderColor: '#fff' }}
+                >
+                  {videoReady ? 'CAPTURE' : 'LOADING'}
                 </button>
                 <button
                   onClick={stopStream}
@@ -208,13 +259,22 @@ export default function CapturePage() {
               const has = !!shots[s.key];
               const isActive = s.key === activeKey;
               return (
-                <button
+                <div
                   key={s.key}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => {
                     stopStream();
                     setActiveKey(s.key);
                   }}
-                  className={`w-full text-left py-5 first:pt-0 transition-colors ${isActive ? '' : ''}`}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      stopStream();
+                      setActiveKey(s.key);
+                    }
+                  }}
+                  className={`w-full text-left py-5 first:pt-0 transition-colors cursor-pointer ${isActive ? '' : ''}`}
                 >
                   <div className="flex items-center gap-5">
                     <div className="num-marker text-ink">{String(idx + 1).padStart(2, '0')}</div>
@@ -245,7 +305,7 @@ export default function CapturePage() {
                       )}
                     </div>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>

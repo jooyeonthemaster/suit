@@ -36,7 +36,8 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'unknown error';
+    const status = /^images\[\d+\]/.test(message) ? 400 : 500;
     console.error('[/api/generate-image] error:', message);
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+    return NextResponse.json({ ok: false, error: message }, { status });
   }
 }

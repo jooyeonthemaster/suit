@@ -45,11 +45,40 @@ function authHeaders(): HeadersInit {
   };
 }
 
+function normalizeBase64Image(image: unknown, index: number): string {
+  if (typeof image !== 'string') {
+    throw new Error(`images[${index}] must be a base64 string`);
+  }
+
+  const value = image.trim();
+  if (!value) {
+    throw new Error(`images[${index}] is empty`);
+  }
+
+  let payload = value;
+  if (value.startsWith('data:')) {
+    const commaIndex = value.indexOf(',');
+    const metadata = commaIndex >= 0 ? value.slice(0, commaIndex).toLowerCase() : '';
+    if (commaIndex < 0 || !metadata.includes(';base64')) {
+      throw new Error(`images[${index}] must be a base64 image data URL or raw base64 string`);
+    }
+    payload = value.slice(commaIndex + 1);
+  }
+
+  payload = payload.replace(/\s/g, '');
+  if (!payload || payload.length % 4 === 1 || !/^[A-Za-z0-9+/]+={0,2}$/.test(payload)) {
+    throw new Error(`images[${index}] is not valid base64 image data`);
+  }
+
+  return payload;
+}
+
 async function startGeneration(req: GenerateImageRequest): Promise<string> {
+  const images = req.images.map((image, index) => normalizeBase64Image(image, index));
   const body = {
     model: MODEL,
     prompt: req.prompt,
-    images: req.images,
+    images,
     size: req.size ?? '1024x1536',
     quality: req.quality ?? 'high',
     input_fidelity: req.inputFidelity ?? 'high',
