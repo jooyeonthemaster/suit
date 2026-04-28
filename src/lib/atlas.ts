@@ -18,7 +18,7 @@ export interface GenerateImageRequest {
 
 interface AtlasCreateResponse {
   code: number;
-  data: { id: string };
+  data: { id: string; urls?: Record<string, string> };
   message?: string;
 }
 
@@ -73,19 +73,22 @@ function normalizeBase64Image(image: unknown, index: number): string {
   return payload;
 }
 
-async function startGeneration(req: GenerateImageRequest): Promise<string> {
+async function startGeneration(req: GenerateImageRequest): Promise<{ id: string; pollUrl: string }> {
   const images = req.images.map((image, index) => normalizeBase64Image(image, index));
-  const body = {
+  const body: Record<string, unknown> = {
     model: MODEL,
     prompt: req.prompt,
     images,
     size: req.size ?? '1024x1536',
     quality: req.quality ?? 'high',
     input_fidelity: req.inputFidelity ?? 'high',
-    output_format: req.outputFormat ?? 'png',
     enable_sync_mode: false,
     enable_base64_output: req.enableBase64 ?? false
   };
+
+  if (req.outputFormat && !MODEL.includes('gpt-image-2')) {
+    body.output_format = req.outputFormat;
+  }
 
   const res = await fetch(`${BASE_URL}/model/generateImage`, {
     method: 'POST',
@@ -103,13 +106,16 @@ async function startGeneration(req: GenerateImageRequest): Promise<string> {
   if (!json?.data?.id) {
     throw new Error(`Atlas response missing prediction id: ${JSON.stringify(json)}`);
   }
-  return json.data.id;
+  return {
+    id: json.data.id,
+    pollUrl: json.data.urls?.get ?? `${BASE_URL}/model/prediction/${json.data.id}`
+  };
 }
 
-async function pollResult(id: string, opts: { timeoutMs: number; intervalMs: number }): Promise<AtlasResultResponse> {
+async function pollResult(pollUrl: string, opts: { timeoutMs: number; intervalMs: number }): Promise<AtlasResultResponse> {
   const start = Date.now();
   while (Date.now() - start < opts.timeoutMs) {
-    const res = await fetch(`${BASE_URL}/model/result/${id}`, {
+    const res = await fetch(pollUrl, {
       method: 'GET',
       headers: authHeaders(),
       cache: 'no-store'
@@ -138,7 +144,7 @@ export async function generateImage(req: GenerateImageRequest): Promise<{
   outputs: string[];
   predictionId: string;
 }> {
-  const id = await startGeneration(req);
-  const result = await pollResult(id, { timeoutMs: 250_000, intervalMs: 3000 });
+  const { id, pollUrl } = await startGeneration(req);
+  const result = await pollResult(pollUrl, { timeoutMs: 250_000, intervalMs: 3000 });
   return { outputs: result.outputs ?? [], predictionId: id };
 }

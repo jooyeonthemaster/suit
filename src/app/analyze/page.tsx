@@ -69,7 +69,6 @@ export default function AnalyzePage() {
           size: '1024x1536',
           quality: 'high',
           inputFidelity: 'high',
-          outputFormat: 'png',
           enableBase64: false
         })
       });
