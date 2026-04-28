@@ -1,6 +1,7 @@
 const BASE_URL = process.env.ATLASCLOUD_BASE_URL ?? 'https://api.atlascloud.ai/api/v1';
 const API_KEY = process.env.ATLASCLOUD_API_KEY;
 const MODEL = process.env.ATLASCLOUD_MODEL ?? 'openai/gpt-image-2/edit';
+const MAX_GENERATION_ATTEMPTS = 2;
 
 if (!API_KEY) {
   console.warn('[atlas] ATLASCLOUD_API_KEY is not set');
@@ -86,8 +87,8 @@ async function startGeneration(req: GenerateImageRequest): Promise<{ id: string;
     enable_base64_output: req.enableBase64 ?? false
   };
 
-  if (req.outputFormat && !MODEL.includes('gpt-image-2')) {
-    body.output_format = req.outputFormat;
+  if (!MODEL.includes('gpt-image-2')) {
+    body.output_format = req.outputFormat ?? 'png';
   }
 
   const res = await fetch(`${BASE_URL}/model/generateImage`, {
@@ -144,7 +145,30 @@ export async function generateImage(req: GenerateImageRequest): Promise<{
   outputs: string[];
   predictionId: string;
 }> {
-  const { id, pollUrl } = await startGeneration(req);
-  const result = await pollResult(pollUrl, { timeoutMs: 250_000, intervalMs: 3000 });
-  return { outputs: result.outputs ?? [], predictionId: id };
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= MAX_GENERATION_ATTEMPTS; attempt += 1) {
+    try {
+      const { id, pollUrl } = await startGeneration(req);
+      const result = await pollResult(pollUrl, { timeoutMs: 250_000, intervalMs: 3000 });
+      return { outputs: result.outputs ?? [], predictionId: id };
+    } catch (error) {
+      lastError = error;
+      if (attempt >= MAX_GENERATION_ATTEMPTS || !isRetryableAtlasError(error)) {
+        throw error;
+      }
+      console.warn(`[atlas] generation attempt ${attempt} failed; retrying once`, error);
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error('Atlas generation failed');
+}
+
+function isRetryableAtlasError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    /\b(429|500|502|503|504)\b/.test(message) ||
+    /server had an error|gateway time-out|temporarily/i.test(message)
+  );
 }
